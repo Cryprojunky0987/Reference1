@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FAA NAS Advisor Training Simulation: Flight Handoff & Data Flow</title>
+<style>
+  :root {
+    --bg: #080e1c;
+    --panel: #0f172a;
+    --panel-alt: #162238;
+    --border: #23334d;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --surv: #38bdf8;
+    --voice: #f472b6;
+    --wx: #818cf8;
+    --sat: #34d399;
+    --rmms: #fbbf24;
+    --rici: #c084fc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px;
+  }
+  .header {
+    width: 100%;
+    max-width: 1320px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .title-block h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .title-block p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .tabs {
+    display: flex;
+    gap: 8px;
+    background: var(--panel);
+    padding: 5px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .tab-btn {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    padding: 8px 16px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .tab-btn.active {
+    background: #2563eb;
+    color: #fff;
+  }
+  .toolbar {
+    width: 100%;
+    max-width: 1320px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .btn-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  button.ctrl {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    padding: 7px 13px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.ctrl:hover { background: #334155; }
+  button.ctrl.primary { background: #2563eb; border-color: #3b82f6; }
+  button.ctrl.primary:hover { background: #1d4ed8; }
+  button.ctrl.glossary { background: #3b1d5e; border-color: #9333ea; color: #f3e8ff; }
+  button.ctrl.glossary:hover { background: #581c87; }
+  .phase-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .phase-pill {
+    background: #0b1324;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .phase-pill.active {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+    border-color: #38bdf8;
+  }
+  .canvas-wrap {
+    width: 100%;
+    max-width: 1320px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 18px 40px rgba(0,0,0,0.55);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    cursor: pointer;
+  }
+  .bottom-grid {
+    width: 100%;
+    max-width: 1320px;
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+  }
+  @media (max-width: 900px) {
+    .bottom-grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    color: #38bdf8;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .io-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .io-box {
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .io-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .io-in { color: #fbbf24; }
+  .io-out { color: #34d399; }
+  .io-text { font-size: 12.5px; line-height: 1.45; color: #e2e8f0; }
+  .plain-summary {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #e2e8f0;
+    margin: 0;
+  }
+  .legend-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .leg-item { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Modal */
+  .modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.82);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    max-width: 820px;
+    width: 100%;
+    max-height: 86vh;
+    overflow-y: auto;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.75);
+  }
+  .modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+    margin-bottom: 14px;
+  }
+  .modal-header h2 { margin: 0; font-size: 18px; }
+  .close-btn {
+    background: #1e293b;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+    font-weight: 700;
+  }
+  .term-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+  }
+  .term-card {
+    background: #162238;
+    border: 1px solid #263854;
+    border-radius: 8px;
+    padding: 11px;
+  }
+  .term-title {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: #38bdf8;
+    margin-bottom: 4px;
+  }
+  .term-desc {
+    font-size: 12px;
+    line-height: 1.45;
+    color: #cbd5e1;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title-block">
+    <h1>FAA NAS Advisor Training Guide: Flight Handoffs &amp; Signal Routing</h1>
+    <p>Interactive visual overview of aircraft facility handoffs and Serial-to-Fiber data conversion</p>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" id="tabHandoff">1. Flight Phase &amp; Facility Handoff</button>
+    <button class="tab-btn" id="tabData">2. Radar-to-FTI Data &amp; Telemetry Flow</button>
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="btn-group">
+    <button class="ctrl primary" id="playPauseBtn">Pause</button>
+    <button class="ctrl" id="stepBtn">Next Stage ▸</button>
+    <button class="ctrl" id="restartBtn">Restart</button>
+    <button class="ctrl glossary" id="glossaryBtn">📖 Advisor Key Terms (RICI, CD-2, MSSR, BITE)</button>
+  </div>
+  <div class="phase-pills" id="phasePills"></div>
+</div>
+
+<div class="canvas-wrap">
+  <canvas id="simCanvas" width="1320" height="580"></canvas>
+</div>
+
+<div class="bottom-grid">
+  <div class="card">
+    <h3 id="inspectorTitle">Selected Stage: Tower Departure (ATCT)</h3>
+    <p class="plain-summary" id="inspectorSummary">
+      The local Airport Traffic Control Tower (ATCT) clears the aircraft for takeoff and manages runway and immediate airport airspace before handing control off to TRACON.
+    </p>
+    <div class="io-grid">
+      <div class="io-box">
+        <div class="io-label io-in">⬇ What Goes In (Inputs)</div>
+        <div class="io-text" id="inspectorIn">• Pilot VHF voice calls &amp; surface/short-range radar tracks<br>• Local airport weather sensors (ASOS/LLWAS) &amp; GPS position</div>
+      </div>
+      <div class="io-box">
+        <div class="io-label io-out">⬆ What Comes Out (Outputs)</div>
+        <div class="io-text" id="inspectorOut">• Takeoff clearance &amp; departure heading via VHF radio<br>• Electronic radar handoff tag to TRACON controller scope</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Signal &amp; Circuit Color Key</h3>
+    <div class="legend-list">
+      <div class="leg-item"><span class="dot" style="background:#38bdf8;"></span><span><strong>Primary &amp; Secondary Radar:</strong> PSR + MSSR (CD-2 → ASTERIX)</span></div>
+      <div class="leg-item"><span class="dot" style="background:#34d399;"></span><span><strong>Satellite &amp; GPS:</strong> ADS-B position &amp; timing sync</span></div>
+      <div class="leg-item"><span class="dot" style="background:#f472b6;"></span><span><strong>Air-Ground Voice:</strong> VHF/UHF Radio Towers (RTR / RCAG)</span></div>
+      <div class="leg-item"><span class="dot" style="background:#818cf8;"></span><span><strong>Weather Feeds:</strong> TDWR wind shear &amp; ASOS reports</span></div>
+      <div class="leg-item"><span class="dot" style="background:#fbbf24;"></span><span><strong>Telemetry &amp; BITE:</strong> Site health &amp; equipment status (RMMS)</span></div>
+      <div class="leg-item"><span class="dot" style="background:#c084fc;"></span><span><strong>RICI &amp; FTI Backbone:</strong> RS-232/422 Serial → Fiber IP</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Glossary Modal -->
+<div class="modal-backdrop" id="glossaryModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>FAA Surveillance &amp; Telecom Glossary for Advisors</h2>
+      <button class="close-btn" id="closeModalBtn">Close ✕</button>
+    </div>
+    <div class="term-grid" id="termGrid"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+
+// High-DPI crispness
+const dpr = window.devicePixelRatio || 1;
+const logicalW = 1320;
+const logicalH = 580;
+canvas.width = logicalW * dpr;
+canvas.height = logicalH * dpr;
+ctx.scale(dpr, dpr);
+
+let mode = 'handoff'; // 'handoff' | 'data'
+let playing = true;
+let progress = 0; // 0..1 continuous
+let selectedNode = null;
+
+const glossaryTerms = [
+  { term: 'PSR (Primary Surveillance Radar)', desc: 'Bouncing radio waves off an aircraft skin to detect position and range—works even if the plane has no transponder.' },
+  { term: 'MSSR (Monopulse Secondary Radar)', desc: 'Interrogates the aircraft transponder to get its 4-digit squawk ID code and barometric altitude.' },
+  { term: 'CD-2 (Common Digitizer 2)', desc: 'Legacy FAA serial radar message format sent out of older radar processors over copper RS-232/RS-422 lines.' },
+  { term: 'RS-232 / RS-422 Serial', desc: 'Point-to-point serial copper wiring used by legacy radar and weather hardware before conversion to modern IP fiber.' },
+  { term: 'Sunhillo RICI', desc: 'Radar Interface Converter to IP. Hardware box that takes legacy serial CD-2 & telemetry in, and outputs IP packets onto fiber.' },
+  { term: 'ASTERIX', desc: 'Modern standardized IP radar packet format (e.g., CAT 048) understood by modern TRACON (STARS) and ARTCC (ERAM) displays.' },
+  { term: 'FTI (FAA Telecom Infrastructure)', desc: 'The FAA’s nationwide fiber/telecom backbone network that carries radar, voice, weather, and telemetry circuits securely.' },
+  { term: 'BITE (Built-In Test Equipment)', desc: 'Self-diagnostic sensors inside radar and radio racks that continuously check transmitter health, power, and cooling.' },
+  { term: 'Telemetry / RMMS', desc: 'Remote Maintenance Monitoring System. Sends BITE status and shelter alarms over telecom circuits to technicians at the OCC.' },
+  { term: 'GPS / ADS-B', desc: 'Satellites provide exact timing sync to ground radars and let aircraft broadcast their own GPS coordinates directly.' },
+  { term: 'ATCT / TRACON / ARTCC', desc: 'ATCT = Airport Tower; TRACON = Approach/Departure Radar (5–50 mi); ARTCC = High-Altitude En Route Center.' },
+  { term: 'RTR & RCAG Voice Towers', desc: 'Remote radio sites connected via FTI circuits so controllers can talk on VHF/UHF frequencies miles away from their facility.' }
+];
+
+const termGrid = document.getElementById('termGrid');
+glossaryTerms.forEach(item => {
+  const div = document.createElement('div');
+  div.className = 'term-card';
+  div.innerHTML = `<div class="term-title">${item.term}</div><div class="term-desc">${item.desc}</div>`;
+  termGrid.appendChild(div);
+});
+
+document.getElementById('glossaryBtn').onclick = () => document.getElementById('glossaryModal').classList.add('open');
+document.getElementById('closeModalBtn').onclick = () => document.getElementById('glossaryModal').classList.remove('open');
+document.getElementById('glossaryModal').onclick = (e) => {
+  if (e.target.id === 'glossaryModal') document.getElementById('glossaryModal').classList.remove('open');
+};
+
+const flightPhases = [
+  {
+    id: 0,
+    short: '1. Tower (Takeoff)',
+    title: 'Phase 1: Departure Control Tower (ATCT)',
+    owner: 'ATCT Tower Controller',
+    summary: 'The Airport Traffic Control Tower (ATCT) manages the runway and immediate airport airspace. Once the aircraft lifts off, the Tower hands radar and radio control to TRACON.',
+    inText: '• Pilot VHF voice calls via local RTR radio tower<br>• Surface/airport radar tracks & local ASOS/LLWAS weather',
+    outText: '• Takeoff clearance & initial heading on VHF radio<br>• Automated radar handoff tag to TRACON departure controller'
+  },
+  {
+    id: 1,
+    short: '2. TRACON (Climb)',
+    title: 'Phase 2: TRACON (Climb & Departure)',
+    owner: 'TRACON Approach/Departure',
+    summary: 'Terminal Radar Approach Control (TRACON) guides climbing aircraft within ~40–50 miles of busy airports, sequencing traffic safely up toward high-altitude airways.',
+    inText: '• Short-range ASR radar (PSR + MSSR) & ADS-B tracks via FTI<br>• TDWR terminal wind-shear & precipitation weather alerts',
+    outText: '• Climb altitudes & vector headings via remote RTR voice<br>• En Route handoff to ARTCC as aircraft climbs above terminal airspace'
+  },
+  {
+    id: 2,
+    short: '3. En Route (ARTCC)',
+    title: 'Phase 3: En Route Center (ARTCC Cruise)',
+    owner: 'ARTCC Center Controller',
+    summary: 'Air Route Traffic Control Centers (ARTCC) manage high-altitude cross-country cruise flight across multi-state regions using long-range radars, ADS-B, and remote RCAG radio sites.',
+    inText: '• Long-range CARSR radar (CD-2 → RICI → ASTERIX) & satellite ADS-B<br>• Regional weather radar & long-range RCAG air-ground voice circuits',
+    outText: '• High-altitude cruise clearances & weather reroutes<br>• Descent handoff to destination TRACON as flight nears arrival'
+  },
+  {
+    id: 3,
+    short: '4. TRACON (Descent)',
+    title: 'Phase 4: Destination TRACON (Arrival)',
+    owner: 'TRACON Arrival Controller',
+    summary: 'Destination TRACON accepts the descending flight from ARTCC, slows and spaces aircraft into an orderly arrival stream, and lines the plane up with the final approach path.',
+    inText: '• Terminal radar (PSR/MSSR) & GPS/ADS-B approach tracking<br>• Terminal weather updates & arrival metering data',
+    outText: '• Approach vectors & altitude step-downs via RTR radio<br>• Final handoff to destination ATCT Tower on final approach'
+  },
+  {
+    id: 4,
+    short: '5. Tower (Landing)',
+    title: 'Phase 5: Arrival Control Tower (ATCT)',
+    owner: 'ATCT Tower Controller',
+    summary: 'The arrival Control Tower takes over on final approach, issues landing clearance, monitors the runway, and directs the aircraft safely onto the taxiways to the gate.',
+    inText: '• Airport surface radar, visual line-of-sight & GPS position<br>• Real-time runway wind & visibility telemetry (ASOS)',
+    outText: '• Landing clearance & gate taxi instructions on local VHF<br>• Flight plan closure across the NAS network'
+  }
+];
+
+const dataNodes = [
+  {
+    id: 'radar',
+    x: 40, y: 80, w: 245, h: 145,
+    title: '1. Radar Site (PSR & MSSR)',
+    subtitle: 'Primary Skin + Beacon Transponder',
+    color: '#38bdf8',
+    lines: ['• PSR: Aircraft range & azimuth', '• MSSR: Squawk ID & altitude', '• Output: Legacy Serial CD-2', '• Wiring: RS-232 / RS-422 Copper'],
+    summary: 'Primary Surveillance Radar (PSR) detects aircraft physically, while Monopulse Secondary Surveillance Radar (MSSR) reads the transponder ID and altitude. Both combine into serial CD-2 format.',
+    inText: '• RF radar returns from aircraft & transponder replies<br>• GPS timing pulse for accurate target stamping',
+    outText: '• Serial CD-2 data stream over RS-232 / RS-422 copper<br>• BITE equipment health telemetry to local RMS'
+  },
+  {
+    id: 'aux',
+    x: 40, y: 245, w: 245, h: 140,
+    title: '2. Sat / GPS, Weather & Voice',
+    subtitle: 'Supporting NAS Telecom Feeds',
+    color: '#34d399',
+    lines: ['• GPS / ADS-B: Satellite position', '• Weather: TDWR & ASOS sensors', '• Voice: RTR / RCAG VHF Radios', '• Output: Serial & IP Circuits'],
+    summary: 'Alongside ground radars, satellites provide GPS timing and ADS-B aircraft positions, weather stations report wind shear/visibility, and remote radio towers carry controller voice.',
+    inText: '• Satellite GPS signals, surface weather sensors, pilot VHF voice',
+    outText: '• ADS-B tracks, weather alerts, and VoIP/radio audio circuits into FTI'
+  },
+  {
+    id: 'bite',
+    x: 40, y: 405, w: 245, h: 130,
+    title: '3. Local BITE & Telemetry',
+    subtitle: 'Equipment & Shelter Health',
+    color: '#fbbf24',
+    lines: ['• BITE: Built-In Test Equipment', '• Checks transmitters, power, HVAC', '• Output: Serial Telemetry', '• Wiring: RS-232 / RS-422 Copper'],
+    summary: 'Built-In Test Equipment (BITE) continuously monitors radar transmitters, backup generators, and shelter temperature so technicians know if hardware needs attention.',
+    inText: '• Internal sensor readings from PSR/MSSR racks, UPS & HVAC',
+    outText: '• Serial telemetry health packets sent to the Sunhillo RICI gateway'
+  },
+  {
+    id: 'rici',
+    x: 365, y: 120, w: 235, h: 370,
+    title: '4. Sunhillo RICI Gateway',
+    subtitle: 'Serial-to-Fiber Protocol Converter',
+    color: '#c084fc',
+    lines: ['IN (Copper Serial):', '• RS-232 / RS-422 Ports', '• Legacy CD-2 Radar Data', '• Serial BITE Telemetry', '', 'CONVERSION:', '• Translates CD-2 → ASTERIX', '• Wraps serial into IP packets', '', 'OUT (Fiber Optic):', '• Ethernet / Fiber IP Uplinks'],
+    summary: 'The Sunhillo RICI bridges old and new FAA technology. It takes legacy copper serial wires (RS-232/RS-422) from older radars and converts them into modern IP packets over fiber optic cable.',
+    inText: '• Copper RS-232 / RS-422 serial cables carrying CD-2 & BITE telemetry<br>• GPS timing reference',
+    outText: '• Standardized ASTERIX IP radar packets over fiber optic cable<br>• Remote maintenance (RMMS) IP status packets'
+  },
+  {
+    id: 'fti',
+    x: 680, y: 145, w: 225, h: 320,
+    title: '5. FTI Telecom Backbone',
+    subtitle: 'FAA Fiber & Circuit Network',
+    color: '#38bdf8',
+    lines: ['• Fiber Optic & Microwave WAN', '• Dedicated FTI Access Circuits', '• Separates Traffic Types:', '  - Radar Surveillance Plane', '  - Air-Ground Voice Circuits', '  - Weather & RMMS Telemetry', '• Delivers to Right Facility'],
+    summary: 'The FAA Telecommunications Infrastructure (FTI) is the secure fiber-optic highway connecting remote radar, weather, and radio sites to Air Traffic Control facilities nationwide.',
+    inText: '• Fiber IP packets from RICI (ASTERIX & RMMS), ADS-B, Weather & Voice',
+    outText: '• Routed FTI circuits delivered directly to ATCT, TRACON, ARTCC & OCC'
+  },
+  {
+    id: 'atc',
+    x: 985, y: 85, w: 295, h: 255,
+    title: '6A. ATC Facilities (Scopes)',
+    subtitle: 'ATCT • TRACON • ARTCC',
+    color: '#38bdf8',
+    lines: ['• ATCT (Tower): Runway & local', '• TRACON (STARS): 5–50 mi radar', '• ARTCC (ERAM): En Route cruise', '• Fuses ASTERIX + ADS-B + Wx', '• Connects Controller Voice Radio'],
+    summary: 'FTI delivers the converted ASTERIX radar tracks, ADS-B positions, weather alerts, and voice radio circuits straight to the controller screens at ATCT, TRACON, and ARTCC.',
+    inText: '• ASTERIX IP radar, satellite ADS-B, TDWR/ASOS weather & voice circuits',
+    outText: '• Live aircraft targets on controller scopes & voice clearances to pilots'
+  },
+  {
+    id: 'occ',
+    x: 985, y: 365, w: 295, h: 170,
+    title: '6B. Maintenance Center (OCC)',
+    subtitle: 'RMMS Remote Monitoring',
+    color: '#fbbf24',
+    lines: ['• Receives BITE / RMMS Telemetry', '• Tracks Radar & Circuit Health', '• Alerts Techs to Site Issues', '• Sends Remote Reset Commands'],
+    summary: 'While controllers watch aircraft, FAA technicians at the Operations Control Center (OCC) monitor the BITE telemetry stream to keep radars, radios, and FTI circuits healthy.',
+    inText: '• Converted RMMS telemetry & BITE health status over FTI fiber',
+    outText: '• Technician dispatch alerts & remote equipment reset commands'
+  }
+];
+
+const pillsContainer = document.getElementById('phasePills');
+function renderPills() {
+  pillsContainer.innerHTML = '';
+  if (mode === 'handoff') {
+    flightPhases.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'phase-pill' + (Math.floor(progress * 5) % 5 === idx ? ' active' : '');
+      btn.textContent = p.short;
+      btn.onclick = () => {
+        progress = idx * 0.2 + 0.08;
+        playing = false;
+        updatePlayBtn();
+        updateInspectorFromHandoff(idx);
+      };
+      pillsContainer.appendChild(btn);
+    });
+  } else {
+    dataNodes.forEach(n => {
+      const btn = document.createElement('button');
+      btn.className = 'phase-pill' + (selectedNode && selectedNode.id === n.id ? ' active' : '');
+      btn.textContent = n.title.replace(/^\d+[A-B]?\.\s*/, '');
+      btn.onclick = () => {
+        selectedNode = n;
+        updateInspectorFromNode(n);
+        renderPills();
+      };
+      pillsContainer.appendChild(btn);
+    });
+  }
+}
+
+function updatePlayBtn() {
+  document.getElementById('playPauseBtn').textContent = playing ? 'Pause' : 'Play';
+}
+
+document.getElementById('playPauseBtn').onclick = () => {
+  playing = !playing;
+  updatePlayBtn();
+};
+
+document.getElementById('restartBtn').onclick = () => {
+  progress = 0;
+  playing = true;
+  updatePlayBtn();
+};
+
+document.getElementById('stepBtn').onclick = () => {
+  playing = false;
+  updatePlayBtn();
+  if (mode === 'handoff') {
+    const cur = Math.floor(progress * 5) % 5;
+    const next = (cur + 1) % 5;
+    progress = next * 0.2 + 0.08;
+    updateInspectorFromHandoff(next);
+  } else {
+    const idx = selectedNode ? (dataNodes.findIndex(n => n.id === selectedNode.id) + 1) % dataNodes.length : 0;
+    selectedNode = dataNodes[idx];
+    updateInspectorFromNode(selectedNode);
+    renderPills();
+  }
+};
+
+document.getElementById('tabHandoff').onclick = () => {
+  mode = 'handoff';
+  document.getElementById('tabHandoff').classList.add('active');
+  document.getElementById('tabData').classList.remove('active');
+  updateInspectorFromHandoff(Math.floor(progress * 5) % 5);
+  renderPills();
+};
+
+document.getElementById('tabData').onclick = () => {
+  mode = 'data';
+  document.getElementById('tabData').classList.add('active');
+  document.getElementById('tabHandoff').classList.remove('active');
+  selectedNode = selectedNode || dataNodes[3]; // Default to RICI
+  updateInspectorFromNode(selectedNode);
+  renderPills();
+};
+
+function updateInspectorFromHandoff(idx) {
+  const p = flightPhases[idx];
+  document.getElementById('inspectorTitle').textContent = p.title;
+  document.getElementById('inspectorSummary').textContent = p.summary;
+  document.getElementById('inspectorIn').innerHTML = p.inText;
+  document.getElementById('inspectorOut').innerHTML = p.outText;
+}
+
+function updateInspectorFromNode(n) {
+  document.getElementById('inspectorTitle').textContent = `Component Focus: ${n.title}`;
+  document.getElementById('inspectorSummary').textContent = n.summary;
+  document.getElementById('inspectorIn').innerHTML = n.inText;
+  document.getElementById('inspectorOut').innerHTML = n.outText;
+}
+
+function roundRectPath(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawCard(x, y, w, h, title, subtitle, accent, lines, highlighted = false) {
+  ctx.save();
+  ctx.fillStyle = highlighted ? '#1a2944' : '#111c30';
+  ctx.strokeStyle = highlighted ? '#ffffff' : accent;
+  ctx.lineWidth = highlighted ? 2.5 : 1.75;
+  roundRectPath(x, y, w, h, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = accent;
+  ctx.fillRect(x + 1, y + 1, w - 2, 5);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 14.5px sans-serif';
+  ctx.fillText(title, x + 14, y + 27);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '12px sans-serif';
+  ctx.fillText(subtitle, x + 14, y + 45);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '12px monospace';
+  lines.forEach((line, i) => {
+    ctx.fillText(line, x + 14, y + 68 + i * 18);
+  });
+  ctx.restore();
+}
+
+function drawConnector(points, color, dashed = false, width = 3) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  if (dashed) ctx.setLineDash([7, 6]);
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function getPtOnPath(points, t) {
+  let total = 0;
+  const segs = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const len = Math.hypot(points[i+1].x - points[i].x, points[i+1].y - points[i].y);
+    segs.push({ a: points[i], b: points[i+1], len });
+    total += len;
+  }
+  let target = (((t % 1) + 1) % 1) * total;
+  for (const s of segs) {
+    if (target <= s.len) {
+      const r = s.len === 0 ? 0 : target / s.len;
+      return { x: s.a.x + (s.b.x - s.a.x) * r, y: s.a.y + (s.b.y - s.a.y) * r };
+    }
+    target -= s.len;
+  }
+  return points[points.length - 1];
+}
+
+function drawPacket(pt, color, label) {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(pt.x, pt.y, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  if (label) {
+    ctx.shadowBlur = 0;
+    ctx.font = 'bold 10.5px monospace';
+    const tw = ctx.measureText(label).width + 12;
+    ctx.fillStyle = '#080e1c';
+    roundRectPath(pt.x - tw / 2, pt.y - 24, tw, 16, 4);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, pt.x, pt.y - 12);
+  }
+  ctx.restore();
+}
+
+function drawPlane(x, y, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = '#f8fafc';
+  ctx.shadowColor = '#38bdf8';
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.moveTo(22, 0);
+  ctx.lineTo(4, -5);
+  ctx.lineTo(-8, -20);
+  ctx.lineTo(-13, -20);
+  ctx.lineTo(-5, -4);
+  ctx.lineTo(-18, -4);
+  ctx.lineTo(-23, -11);
+  ctx.lineTo(-26, -11);
+  ctx.lineTo(-23, 0);
+  ctx.lineTo(-26, 11);
+  ctx.lineTo(-23, 11);
+  ctx.lineTo(-18, 4);
+  ctx.lineTo(-5, 4);
+  ctx.lineTo(-13, 20);
+  ctx.lineTo(-8, 20);
+  ctx.lineTo(4, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawFacilityIcon(cx, cy, type, active, label, sublabel) {
+  ctx.save();
+  const color = active ? '#38bdf8' : '#64748b';
+  if (active) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 40, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = active ? '#172a46' : '#111c30';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = active ? 2.5 : 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Simple geometric vector emblem
+  ctx.strokeStyle = active ? '#f8fafc' : '#94a3b8';
+  ctx.lineWidth = 2;
+  if (type === 'tower') {
+    ctx.strokeRect(cx - 8, cy - 14, 16, 8);
+    ctx.beginPath();
+    ctx.moveTo(cx - 5, cy - 6); ctx.lineTo(cx - 7, cy + 14);
+    ctx.moveTo(cx + 5, cy - 6); ctx.lineTo(cx + 7, cy + 14);
+    ctx.stroke();
+  } else if (type === 'tracon') {
+    ctx.strokeRect(cx - 14, cy - 4, 28, 16);
+    ctx.beginPath();
+    ctx.arc(cx, cy - 8, 9, Math.PI, 0);
+    ctx.stroke();
+  } else if (type === 'artcc') {
+    ctx.strokeRect(cx - 16, cy - 10, 32, 22);
+    ctx.beginPath();
+    ctx.moveTo(cx - 16, cy - 2); ctx.lineTo(cx + 16, cy - 2);
+    ctx.moveTo(cx, cy - 16); ctx.lineTo(cx, cy - 10);
+    ctx.stroke();
+  } else if (type === 'sat') {
+    ctx.strokeRect(cx - 5, cy - 5, 10, 10);
+    ctx.strokeRect(cx - 17, cy - 3, 10, 6);
+    ctx.strokeRect(cx + 7, cy - 3, 10, 6);
+  } else if (type === 'wx') {
+    ctx.beginPath();
+    ctx.arc(cx, cy - 2, 12, 0, Math.PI * 2);
+    ctx.moveTo(cx - 6, cy + 10); ctx.lineTo(cx + 6, cy + 10);
+    ctx.stroke();
+  } else if (type === 'radio') {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 15); ctx.lineTo(cx - 9, cy + 14);
+    ctx.moveTo(cx, cy - 15); ctx.lineTo(cx + 9, cy + 14);
+    ctx.moveTo(cx - 6, cy + 4); ctx.lineTo(cx + 6, cy + 4);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = active ? '#f8fafc' : '#cbd5e1';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, cx, cy + 46);
+  if (sublabel) {
+    ctx.fillStyle = active ? '#38bdf8' : '#64748b';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(sublabel, cx, cy + 60);
+  }
+  ctx.restore();
+}
+
+let lastPhaseIdx = -1;
+
+function renderHandoffView() {
+  const colW = logicalW / 5;
+  const activePhase = Math.floor(progress * 5) % 5;
+
+  if (playing && activePhase !== lastPhaseIdx) {
+    lastPhaseIdx = activePhase;
+    updateInspectorFromHandoff(activePhase);
+    renderPills();
+  }
+
+  const headers = [
+    { top: 'TOWER (ATCT)', desc: 'Takeoff & Runway Control', accent: '#38bdf8' },
+    { top: 'TRACON', desc: 'Departure Climb & Separation', accent: '#fbbf24' },
+    { top: 'EN ROUTE (ARTCC)', desc: 'High-Altitude Cruise Control', accent: '#34d399' },
+    { top: 'TRACON', desc: 'Arrival Descent & Sequencing', accent: '#fbbf24' },
+    { top: 'TOWER (ATCT)', desc: 'Final Approach & Gate Taxi', accent: '#38bdf8' }
+  ];
+
+  // Draw 5 Phase Columns
+  for (let i = 0; i < 5; i++) {
+    const x = i * colW;
+    const isAct = i === activePhase;
+    ctx.fillStyle = isAct ? 'rgba(56, 189, 248, 0.08)' : (i % 2 === 0 ? '#0b1324' : '#0e172b');
+    ctx.fillRect(x, 0, colW, logicalH);
+
+    // Header banner
+    ctx.fillStyle = isAct ? '#1e3a5f' : '#132038';
+    ctx.fillRect(x + 6, 10, colW - 12, 54);
+    ctx.fillStyle = headers[i].accent;
+    ctx.fillRect(x + 6, 10, colW - 12, 4);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 13.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(headers[i].top, x + colW / 2, 33);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '11.5px sans-serif';
+    ctx.fillText(headers[i].desc, x + colW / 2, 51);
+
+    // Dashed handoff boundary line
+    if (i > 0) {
+      ctx.save();
+      ctx.strokeStyle = isAct || i - 1 === activePhase ? '#38bdf8' : '#334155';
+      ctx.setLineDash([6, 6]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, 72);
+      ctx.lineTo(x, logicalH - 12);
+      ctx.stroke();
+
+      // Handoff badge on boundary
+      ctx.fillStyle = '#0f172a';
+      roundRectPath(x - 36, 78, 72, 20, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('HANDOFF', x, 91);
+      ctx.restore();
+    }
+  }
+
+  // Horizon / Earth curvature arc
+  ctx.save();
+  ctx.fillStyle = 'rgba(30, 58, 95, 0.25)';
+  ctx.beginPath();
+  ctx.moveTo(0, logicalH);
+  ctx.lineTo(0, 410);
+  ctx.quadraticCurveTo(logicalW / 2, 335, logicalW, 410);
+  ctx.lineTo(logicalW, logicalH);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#233b63';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  // Flight Arc Trajectory
+  const p0 = { x: 95, y: 345 };
+  const p1 = { x: 660, y: 155 };
+  const p2 = { x: 1225, y: 345 };
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.32)';
+  ctx.setLineDash([10, 8]);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(p0.x, p0.y);
+  ctx.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+  ctx.stroke();
+  ctx.restore();
+
+  // Compute aircraft position & tangent angle along quadratic Bezier
+  const t = progress % 1;
+  const mt = 1 - t;
+  const ax = mt * mt * p0.x + 2 * mt * t * p1.x + t * t * p2.x;
+  const ay = mt * mt * p0.y + 2 * mt * t * p1.y + t * t * p2.y;
+  const dx = 2 * mt * (p1.x - p0.x) + 2 * t * (p2.x - p1.x);
+  const dy = 2 * mt * (p1.y - p0.y) + 2 * t * (p2.y - p1.y);
+  const angle = Math.atan2(dy, dx);
+
+  // Satellites in upper sky
+  drawFacilityIcon(220, 145, 'sat', activePhase <= 1, 'GPS / ADS-B', 'Position & Timing');
+  drawFacilityIcon(1100, 145, 'sat', activePhase >= 3, 'SATCOM / GPS', 'Navigation & Link');
+
+  // Ground Infrastructure Nodes
+  const nodes = [
+    { x: 132, y: 445, type: 'tower', act: activePhase === 0, label: 'Departure ATCT', sub: 'Airport Control Tower' },
+    { x: 396, y: 420, type: 'tracon', act: activePhase === 1, label: 'Departure TRACON', sub: 'Terminal Radar (STARS)' },
+    { x: 660, y: 395, type: 'artcc', act: activePhase === 2, label: 'En Route ARTCC', sub: 'Center Radar (ERAM)' },
+    { x: 924, y: 420, type: 'tracon', act: activePhase === 3, label: 'Arrival TRACON', sub: 'Approach Radar (STARS)' },
+    { x: 1188, y: 445, type: 'tower', act: activePhase === 4, label: 'Arrival ATCT', sub: 'Airport Control Tower' }
+  ];
+
+  // Supporting Telecom Towers along bottom
+  drawFacilityIcon(264, 495, 'wx', activePhase === 0 || activePhase === 1, 'Weather Radar', 'TDWR & ASOS');
+  drawFacilityIcon(528, 495, 'radio', activePhase === 1 || activePhase === 2, 'Voice Tower', 'RTR / RCAG VHF');
+  drawFacilityIcon(792, 495, 'radio', activePhase === 2 || activePhase === 3, 'Voice Tower', 'RCAG / RTR VHF');
+  drawFacilityIcon(1056, 495, 'wx', activePhase === 3 || activePhase === 4, 'Weather / Radar', 'PSR + MSSR Site');
+
+  // Active RF / Data beams from aircraft to active controlling facility
+  const activeNode = nodes[activePhase];
+  drawConnector([{ x: ax, y: ay }, { x: activeNode.x, y: activeNode.y - 30 }], 'rgba(56, 189, 248, 0.55)', true, 2.5);
+  const beamPt = getPtOnPath([{ x: ax, y: ay }, { x: activeNode.x, y: activeNode.y - 30 }], (progress * 18) % 1);
+  drawPacket(beamPt, '#38bdf8', 'RADAR / VOICE');
+
+  // Ground FTI Handoff Link between facilities
+  drawConnector(nodes.map(n => ({ x: n.x, y: n.y })), 'rgba(192, 132, 252, 0.45)', false, 3);
+  if (activePhase < 4) {
+    const nextNode = nodes[activePhase + 1];
+    const handPt = getPtOnPath([{ x: activeNode.x, y: activeNode.y }, { x: nextNode.x, y: nextNode.y }], (progress * 10) % 1);
+    drawPacket(handPt, '#c084fc', 'FTI HANDOFF');
+  }
+
+  nodes.forEach(n => drawFacilityIcon(n.x, n.y, n.type, n.act, n.label, n.sub));
+
+  // Draw Aircraft on top
+  drawPlane(ax, ay, angle);
+}
+
+function renderDataView() {
+  ctx.fillStyle = '#091122';
+  ctx.fillRect(0, 0, logicalW, logicalH);
+
+  // Stage Headers
+  const stages = [
+    { x: 40, w: 245, text: 'STAGE 1: FIELD SENSORS & RADIOS' },
+    { x: 365, w: 235, text: 'STAGE 2: SERIAL-TO-FIBER' },
+    { x: 680, w: 225, text: 'STAGE 3: FAA FIBER WAN' },
+    { x: 985, w: 295, text: 'STAGE 4: ATC & OCC FACILITIES' }
+  ];
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 11.5px sans-serif';
+  ctx.textAlign = 'left';
+  stages.forEach(s => ctx.fillText(s.text, s.x, 48));
+
+  // Routing Paths
+  const radarToRici = [{ x: 285, y: 155 }, { x: 365, y: 185 }];
+  const biteToRici = [{ x: 285, y: 465 }, { x: 365, y: 425 }];
+  const riciToFti = [{ x: 600, y: 260 }, { x: 680, y: 260 }];
+  const riciRmmsToFti = [{ x: 600, y: 390 }, { x: 680, y: 390 }];
+  const auxToFti = [{ x: 285, y: 315 }, { x: 330, y: 315 }, { x: 330, y: 525 }, { x: 640, y: 525 }, { x: 680, y: 330 }];
+  const ftiToAtc = [{ x: 905, y: 220 }, { x: 985, y: 200 }];
+  const ftiToAuxAtc = [{ x: 905, y: 290 }, { x: 985, y: 275 }];
+  const ftiToOcc = [{ x: 905, y: 395 }, { x: 985, y: 440 }];
+  const occReset = [{ x: 985, y: 485 }, { x: 905, y: 430 }, { x: 600, y: 430 }, { x: 285, y: 500 }];
+
+  drawConnector(radarToRici, 'rgba(56, 189, 248, 0.45)');
+  drawConnector(biteToRici, 'rgba(251, 191, 36, 0.45)');
+  drawConnector(riciToFti, 'rgba(192, 132, 252, 0.55)');
+  drawConnector(riciRmmsToFti, 'rgba(251, 191, 36, 0.45)');
+  drawConnector(auxToFti, 'rgba(52, 211, 153, 0.40)');
+  drawConnector(ftiToAtc, 'rgba(56, 189, 248, 0.55)');
+  drawConnector(ftiToAuxAtc, 'rgba(244, 114, 182, 0.45)');
+  drawConnector(ftiToOcc, 'rgba(251, 191, 36, 0.55)');
+  drawConnector(occReset, 'rgba(248, 113, 113, 0.30)', true, 2);
+
+  // Draw Boxes
+  dataNodes.forEach(n => {
+    const isSel = selectedNode && selectedNode.id === n.id;
+    drawCard(n.x, n.y, n.w, n.h, n.title, n.subtitle, n.color, n.lines, isSel);
+  });
+
+  // Animated Packets
+  const t1 = (progress * 3) % 1;
+  drawPacket(getPtOnPath(radarToRici, t1), '#38bdf8', 'CD-2 (RS-422)');
+  drawPacket(getPtOnPath(biteToRici, (t1 + 0.3) % 1), '#fbbf24', 'BITE SERIAL');
+  drawPacket(getPtOnPath(riciToFti, (t1 + 0.5) % 1), '#c084fc', 'ASTERIX IP');
+  drawPacket(getPtOnPath(riciRmmsToFti, (t1 + 0.7) % 1), '#fbbf24', 'RMMS IP');
+  drawPacket(getPtOnPath(auxToFti, (t1 + 0.2) % 1), '#34d399', 'GPS / WX / VHF');
+  drawPacket(getPtOnPath(ftiToAtc, (t1 + 0.8) % 1), '#38bdf8', 'ASTERIX');
+  drawPacket(getPtOnPath(ftiToAuxAtc, (t1 + 0.4) % 1), '#f472b6', 'VOICE / WX');
+  drawPacket(getPtOnPath(ftiToOcc, (t1 + 0.1) % 1), '#fbbf24', 'BITE HEALTH');
+}
+
+// Click detection on canvas
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = logicalW / rect.width;
+  const scaleY = logicalH / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+
+  if (mode === 'handoff') {
+    const idx = Math.min(4, Math.max(0, Math.floor(mx / (logicalW / 5))));
+    progress = idx * 0.2 + 0.08;
+    playing = false;
+    updatePlayBtn();
+    updateInspectorFromHandoff(idx);
+    renderPills();
+  } else {
+    for (const n of dataNodes) {
+      if (mx >= n.x && mx <= n.x + n.w && my >= n.y && my <= n.y + n.h) {
+        selectedNode = n;
+        updateInspectorFromNode(n);
+        renderPills();
+        break;
+      }
+    }
+  }
+});
+
+function animate() {
+  ctx.clearRect(0, 0, logicalW, logicalH);
+  if (mode === 'handoff') {
+    renderHandoffView();
+  } else {
+    renderDataView();
+  }
+  if (playing) {
+    progress = (progress + 0.0014) % 1;
+  }
+  requestAnimationFrame(animate);
+}
+
+renderPills();
+updateInspectorFromHandoff(0);
+animate();
+</script>
+</body>
+</html>
